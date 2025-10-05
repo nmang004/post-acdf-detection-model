@@ -1,0 +1,259 @@
+# Post-ACDF Infection Detection Model Configuration
+
+# Project Settings
+project:
+  name: "post_acdf_infection_detection"
+  version: "1.0.0"
+  description: "Deep learning model for predicting post-operative infection from cervical spine X-rays"
+  random_seed: 42
+
+# Data Settings
+data:
+  raw_data_dir: "data/raw"
+  processed_data_dir: "data/processed"
+  annotations_file: "data/annotations/labels.csv"
+
+  # Image specifications
+  image_format: ["dicom", "png", "jpg"]
+  target_size: [512, 512]  # Height, Width
+  normalize_method: "standardize"  # standardize, min-max, or z-score
+
+  # Data split
+  train_ratio: 0.7
+  val_ratio: 0.15
+  test_ratio: 0.15
+  stratify: true  # Stratified split based on infection status
+
+  # ROI (Region of Interest) for pre-vertebral soft tissue
+  roi:
+    method: "manual"  # manual, auto-detect, or bbox
+    vertebrae_levels: ["C2", "C3", "C4", "C5", "C6", "C7"]  # Focus levels
+    roi_margin: 10  # Pixels
+
+  # Class balance
+  balance_method: "weighted"  # weighted, oversample, undersample, or smote
+  positive_class_weight: 3.0  # Weight for infection class
+
+# Preprocessing Settings
+preprocessing:
+  # CLAHE (Contrast Limited Adaptive Histogram Equalization)
+  clahe:
+    enabled: true
+    clip_limit: 2.0
+    tile_grid_size: [8, 8]
+
+  # Windowing for X-ray
+  windowing:
+    enabled: true
+    window_center: 40  # HU units for soft tissue
+    window_width: 400
+
+  # Denoising
+  denoise:
+    enabled: true
+    method: "bilateral"  # bilateral, gaussian, or median
+
+  # Normalization
+  normalization:
+    mean: [0.485, 0.456, 0.406]  # ImageNet stats (adjust for X-rays)
+    std: [0.229, 0.224, 0.225]
+
+# Augmentation Settings
+augmentation:
+  train:
+    enabled: true
+    horizontal_flip: 0.5
+    rotation_range: 15  # degrees
+    shift_range: 0.1  # fraction of image size
+    zoom_range: 0.1
+    brightness_range: [0.8, 1.2]
+    contrast_range: [0.8, 1.2]
+    gaussian_noise: 0.01
+    elastic_transform: true
+
+  validation:
+    enabled: false  # No augmentation for validation
+
+  test:
+    enabled: false  # No augmentation for test
+
+# Model Architecture
+model:
+  # Base architecture
+  architecture: "resnet50"  # resnet50, densenet121, efficientnet-b0, or custom
+  pretrained: true
+  freeze_backbone: false  # Freeze backbone for transfer learning
+
+  # Model components
+  use_roi_detector: true  # Use ROI detection module
+  use_attention: true  # Use attention mechanism
+  use_multi_task: false  # Multi-task learning (density + infection)
+
+  # Classifier head
+  dropout_rate: 0.5
+  hidden_dims: [512, 256]  # Hidden layer dimensions
+  activation: "relu"
+
+  # ROI Detector settings
+  roi_detector:
+    type: "faster_rcnn"  # faster_rcnn, yolo, or unet
+    backbone: "resnet50"
+    confidence_threshold: 0.5
+
+  # Output
+  num_classes: 1  # Binary classification (infection or not)
+  output_activation: "sigmoid"
+
+# Training Settings
+training:
+  # Basic settings
+  batch_size: 16
+  num_epochs: 100
+  num_workers: 4
+  pin_memory: true
+
+  # Optimizer
+  optimizer:
+    name: "adam"  # adam, adamw, or sgd
+    learning_rate: 0.0001
+    weight_decay: 0.0001
+    betas: [0.9, 0.999]
+
+  # Learning rate scheduler
+  lr_scheduler:
+    enabled: true
+    name: "reduce_on_plateau"  # reduce_on_plateau, cosine, or step
+    patience: 10
+    factor: 0.5
+    min_lr: 0.000001
+
+  # Loss function
+  loss:
+    name: "focal_loss"  # binary_cross_entropy, focal_loss, or weighted_bce
+    focal_alpha: 0.25
+    focal_gamma: 2.0
+    label_smoothing: 0.1
+
+  # Regularization
+  gradient_clip: 1.0
+  mixed_precision: true  # Use AMP for faster training
+
+  # Callbacks
+  early_stopping:
+    enabled: true
+    patience: 20
+    monitor: "val_auc"
+    mode: "max"
+
+  checkpoint:
+    enabled: true
+    monitor: "val_auc"
+    mode: "max"
+    save_top_k: 3
+    save_last: true
+
+  # Validation
+  validate_every_n_epochs: 1
+
+  # Cross-validation
+  cross_validation:
+    enabled: true
+    n_folds: 5
+    fold: 0  # Which fold to train on (0-4)
+
+# Evaluation Settings
+evaluation:
+  # Metrics
+  metrics:
+    - "accuracy"
+    - "sensitivity"
+    - "specificity"
+    - "precision"
+    - "f1_score"
+    - "auc_roc"
+    - "auc_pr"
+    - "npv"  # Negative Predictive Value
+    - "ppv"  # Positive Predictive Value
+
+  # Threshold
+  decision_threshold: 0.5  # Probability threshold for classification
+  threshold_optimization: true  # Optimize threshold using Youden's index
+
+  # Confidence intervals
+  bootstrap_ci: true
+  n_bootstrap: 1000
+  confidence_level: 0.95
+
+  # Visualization
+  generate_plots: true
+  plot_types:
+    - "roc_curve"
+    - "pr_curve"
+    - "confusion_matrix"
+    - "calibration_plot"
+    - "grad_cam"
+    - "attention_maps"
+
+# Inference Settings
+inference:
+  batch_size: 1
+  confidence_threshold: 0.5
+
+  # Uncertainty estimation
+  uncertainty:
+    enabled: true
+    method: "mc_dropout"  # mc_dropout or ensemble
+    n_samples: 10
+
+  # Output
+  generate_heatmap: true
+  generate_report: true
+  save_visualizations: true
+
+  # Risk stratification
+  risk_levels:
+    low: [0.0, 0.3]
+    medium: [0.3, 0.7]
+    high: [0.7, 1.0]
+
+# Logging & Monitoring
+logging:
+  log_dir: "logs"
+  tensorboard: true
+  wandb: false  # Set to true if using Weights & Biases
+  mlflow: false  # Set to true if using MLflow
+
+  log_level: "INFO"
+  log_frequency: 10  # Log every N batches
+
+# Paths
+paths:
+  model_save_dir: "models/saved_models"
+  results_dir: "results"
+  visualization_dir: "visualizations"
+  reports_dir: "reports"
+
+# Hardware
+hardware:
+  device: "cuda"  # cuda, mps (for Apple Silicon), or cpu
+  gpu_ids: [0]  # List of GPU IDs to use
+  deterministic: true  # Reproducible results (may reduce performance)
+
+# Clinical Settings
+clinical:
+  # Time points for analysis
+  post_op_days: [1, 3, 7, 14, 30]  # Days post-operation to analyze
+
+  # Infection criteria
+  infection_types:
+    - "superficial"
+    - "deep"
+    - "both"
+
+  # Risk factors to consider
+  risk_factors:
+    - "diabetes"
+    - "smoking"
+    - "obesity"
+    - "immunosuppression"
+    - "prior_infection"
